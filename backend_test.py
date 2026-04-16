@@ -114,7 +114,7 @@ class SchoolWebsiteAPITester:
         return success
 
     def test_announcements_crud(self):
-        """Test announcements CRUD operations"""
+        """Test announcements CRUD operations with search"""
         print("\n📢 Testing Announcements CRUD...")
         
         # Get announcements (public)
@@ -127,20 +127,30 @@ class SchoolWebsiteAPITester:
         if not success:
             return False
 
+        # Test announcements with search
+        success2, searched = self.run_test(
+            "Get Announcements with Search",
+            "GET",
+            "announcements?search=test",
+            200
+        )
+        if not success2:
+            return False
+
         # Create announcement (admin only)
         test_announcement = {
             "title": "Test Announcement",
             "content": "This is a test announcement for API testing",
             "priority": "normal"
         }
-        success, created = self.run_test(
+        success3, created = self.run_test(
             "Create Announcement",
             "POST",
             "announcements",
             200,
             data=test_announcement
         )
-        if not success:
+        if not success3:
             return False
 
         announcement_id = created.get('id')
@@ -149,16 +159,16 @@ class SchoolWebsiteAPITester:
             return False
 
         # Delete announcement
-        success, _ = self.run_test(
+        success4, _ = self.run_test(
             "Delete Announcement",
             "DELETE",
             f"announcements/{announcement_id}",
             200
         )
-        return success
+        return success4
 
     def test_events_crud(self):
-        """Test events CRUD operations"""
+        """Test events CRUD operations with search and filters"""
         print("\n📅 Testing Events CRUD...")
         
         # Get events (public)
@@ -171,6 +181,26 @@ class SchoolWebsiteAPITester:
         if not success:
             return False
 
+        # Test events with search
+        success2, searched = self.run_test(
+            "Get Events with Search",
+            "GET",
+            "events?search=test",
+            200
+        )
+        if not success2:
+            return False
+
+        # Test events with category filter
+        success3, filtered = self.run_test(
+            "Get Events with Category Filter",
+            "GET",
+            "events?category=general",
+            200
+        )
+        if not success3:
+            return False
+
         # Create event (admin only)
         test_event = {
             "title": "Test Event",
@@ -178,14 +208,14 @@ class SchoolWebsiteAPITester:
             "date": "2025-02-15",
             "category": "general"
         }
-        success, created = self.run_test(
+        success4, created = self.run_test(
             "Create Event",
             "POST",
             "events",
             200,
             data=test_event
         )
-        if not success:
+        if not success4:
             return False
 
         event_id = created.get('id')
@@ -194,16 +224,16 @@ class SchoolWebsiteAPITester:
             return False
 
         # Delete event
-        success, _ = self.run_test(
+        success5, _ = self.run_test(
             "Delete Event",
             "DELETE",
             f"events/{event_id}",
             200
         )
-        return success
+        return success5
 
     def test_admissions_flow(self):
-        """Test admissions submission and viewing"""
+        """Test admissions submission, status updates, and export"""
         print("\n🎓 Testing Admissions Flow...")
         
         # Submit admission (public)
@@ -228,17 +258,111 @@ class SchoolWebsiteAPITester:
         if not success:
             return False
 
+        admission_id = created.get('id')
+        if not admission_id:
+            print("   ❌ No admission ID returned")
+            return False
+
         # Get admissions (admin only)
-        success, admissions = self.run_test(
+        success2, admissions = self.run_test(
             "Get Admissions (Admin)",
             "GET",
             "admissions",
             200
         )
-        return success
+        if not success2:
+            return False
+
+        # Test admissions with search filter
+        success3, filtered_admissions = self.run_test(
+            "Get Admissions with Search",
+            "GET",
+            "admissions?search=Test Student",
+            200
+        )
+        if not success3:
+            return False
+
+        # Test admissions with status filter
+        success4, status_filtered = self.run_test(
+            "Get Admissions with Status Filter",
+            "GET",
+            "admissions?status=pending",
+            200
+        )
+        if not success4:
+            return False
+
+        # Test admission status update - approve
+        success5, _ = self.run_test(
+            "Update Admission Status to Approved",
+            "PUT",
+            f"admissions/{admission_id}/status",
+            200,
+            data={"status": "approved"}
+        )
+        if not success5:
+            return False
+
+        # Test admission status update - reject
+        success6, _ = self.run_test(
+            "Update Admission Status to Rejected",
+            "PUT",
+            f"admissions/{admission_id}/status",
+            200,
+            data={"status": "rejected"}
+        )
+        if not success6:
+            return False
+
+        # Test admission status update - waitlist
+        success7, _ = self.run_test(
+            "Update Admission Status to Waitlisted",
+            "PUT",
+            f"admissions/{admission_id}/status",
+            200,
+            data={"status": "waitlisted"}
+        )
+        if not success7:
+            return False
+
+        return True
+
+    def test_admissions_export(self):
+        """Test admissions CSV export"""
+        print("\n📊 Testing Admissions Export...")
+        
+        # Test CSV export endpoint
+        url = f"{self.base_url}/api/admissions/export"
+        headers = {}
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+        
+        self.tests_run += 1
+        print(f"\n🔍 Testing Admissions CSV Export...")
+        print(f"   URL: {url}")
+        
+        try:
+            response = requests.get(url, headers=headers)
+            success = response.status_code == 200
+            if success:
+                self.tests_passed += 1
+                print(f"✅ Passed - Status: {response.status_code}")
+                # Check if response is CSV
+                content_type = response.headers.get('content-type', '')
+                if 'text/csv' in content_type:
+                    print("   ✅ CSV content type confirmed")
+                else:
+                    print(f"   ⚠️  Unexpected content type: {content_type}")
+            else:
+                print(f"❌ Failed - Expected 200, got {response.status_code}")
+            return success
+        except Exception as e:
+            print(f"❌ Failed - Error: {str(e)}")
+            return False
 
     def test_contact_flow(self):
-        """Test contact form submission and viewing"""
+        """Test contact form submission, viewing, and export"""
         print("\n📧 Testing Contact Flow...")
         
         # Submit contact (public)
@@ -260,16 +384,59 @@ class SchoolWebsiteAPITester:
             return False
 
         # Get contacts (admin only)
-        success, contacts = self.run_test(
+        success2, contacts = self.run_test(
             "Get Contacts (Admin)",
             "GET",
             "contact",
             200
         )
-        return success
+        if not success2:
+            return False
+
+        # Test contacts with search filter
+        success3, filtered_contacts = self.run_test(
+            "Get Contacts with Search",
+            "GET",
+            "contact?search=Test User",
+            200
+        )
+        return success3
+
+    def test_contact_export(self):
+        """Test contact messages CSV export"""
+        print("\n📊 Testing Contact Export...")
+        
+        # Test CSV export endpoint
+        url = f"{self.base_url}/api/contact/export"
+        headers = {}
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+        
+        self.tests_run += 1
+        print(f"\n🔍 Testing Contact CSV Export...")
+        print(f"   URL: {url}")
+        
+        try:
+            response = requests.get(url, headers=headers)
+            success = response.status_code == 200
+            if success:
+                self.tests_passed += 1
+                print(f"✅ Passed - Status: {response.status_code}")
+                # Check if response is CSV
+                content_type = response.headers.get('content-type', '')
+                if 'text/csv' in content_type:
+                    print("   ✅ CSV content type confirmed")
+                else:
+                    print(f"   ⚠️  Unexpected content type: {content_type}")
+            else:
+                print(f"❌ Failed - Expected 200, got {response.status_code}")
+            return success
+        except Exception as e:
+            print(f"❌ Failed - Error: {str(e)}")
+            return False
 
     def test_gallery_endpoints(self):
-        """Test gallery endpoints"""
+        """Test gallery endpoints including new upload functionality"""
         print("\n🖼️ Testing Gallery...")
         
         # Get gallery (public)
@@ -279,7 +446,99 @@ class SchoolWebsiteAPITester:
             "gallery",
             200
         )
-        return success
+        if not success:
+            return False
+
+        # Test gallery with category filter
+        success2, filtered_gallery = self.run_test(
+            "Get Gallery with Category Filter",
+            "GET",
+            "gallery?category=general",
+            200
+        )
+        if not success2:
+            return False
+
+        return True
+
+    def test_gallery_upload_flow(self):
+        """Test gallery upload, retrieve, and delete flow"""
+        print("\n📤 Testing Gallery Upload Flow...")
+        
+        # Create a simple test image (1x1 pixel PNG)
+        import base64
+        # Minimal PNG data for testing
+        png_data = base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChAI9jU77yQAAAABJRU5ErkJggg==')
+        
+        # Test gallery upload (admin only)
+        url = f"{self.base_url}/api/gallery/upload?title=Test Image&category=general&description=Test upload"
+        headers = {}
+        if self.token:
+            headers['Authorization'] = f'Bearer {self.token}'
+        
+        files = {'file': ('test.png', png_data, 'image/png')}
+        
+        self.tests_run += 1
+        print(f"\n🔍 Testing Gallery Upload...")
+        print(f"   URL: {url}")
+        
+        try:
+            response = requests.post(url, files=files, headers=headers)
+            success = response.status_code == 200
+            if success:
+                self.tests_passed += 1
+                print(f"✅ Passed - Status: {response.status_code}")
+                upload_result = response.json()
+                gallery_id = upload_result.get('id')
+                
+                if gallery_id:
+                    # Test image retrieval (binary response, not JSON)
+                    url_img = f"{self.base_url}/api/gallery/image/{gallery_id}"
+                    headers_img = {}
+                    if self.token:
+                        headers_img['Authorization'] = f'Bearer {self.token}'
+                    
+                    self.tests_run += 1
+                    print(f"\n🔍 Testing Get Gallery Image...")
+                    print(f"   URL: {url_img}")
+                    
+                    try:
+                        response_img = requests.get(url_img, headers=headers_img)
+                        success2 = response_img.status_code == 200
+                        if success2:
+                            self.tests_passed += 1
+                            print(f"✅ Passed - Status: {response_img.status_code}")
+                            print(f"   Content-Type: {response_img.headers.get('content-type', 'unknown')}")
+                        else:
+                            print(f"❌ Failed - Expected 200, got {response_img.status_code}")
+                    except Exception as e:
+                        print(f"❌ Failed - Error: {str(e)}")
+                        success2 = False
+                    
+                    # Test gallery delete (soft delete)
+                    success3, _ = self.run_test(
+                        "Delete Gallery Item",
+                        "DELETE",
+                        f"gallery/{gallery_id}",
+                        200
+                    )
+                    
+                    return success and success2 and success3
+                else:
+                    print("   ❌ No gallery ID returned from upload")
+                    return False
+            else:
+                print(f"❌ Failed - Expected 200, got {response.status_code}")
+                try:
+                    error_data = response.json()
+                    print(f"   Error: {error_data}")
+                except:
+                    print(f"   Response text: {response.text[:200]}")
+                return False
+                
+        except Exception as e:
+            print(f"❌ Failed - Error: {str(e)}")
+            return False
 
     def test_unauthorized_access(self):
         """Test unauthorized access to admin endpoints"""
@@ -311,6 +570,21 @@ class SchoolWebsiteAPITester:
         
         return success and success2
 
+    def test_email_logs(self):
+        """Test email logs endpoint"""
+        print("\n📧 Testing Email Logs...")
+        
+        # Get email logs (admin only)
+        success, logs = self.run_test(
+            "Get Email Logs",
+            "GET",
+            "email-logs",
+            200
+        )
+        if success:
+            print(f"   📧 Found {len(logs) if isinstance(logs, list) else 0} email logs")
+        return success
+
 def main():
     print("🏫 Starting S.R.T. Vidyamandir API Testing...")
     print("=" * 60)
@@ -332,18 +606,26 @@ def main():
     test_results.append(("Admin Login", True))
     test_results.append(("Auth Me", tester.test_auth_me()))
     
-    # 3. Test CRUD operations
+    # 3. Test CRUD operations with new features
     test_results.append(("Announcements CRUD", tester.test_announcements_crud()))
     test_results.append(("Events CRUD", tester.test_events_crud()))
     
-    # 4. Test form submissions
+    # 4. Test form submissions and new features
     test_results.append(("Admissions Flow", tester.test_admissions_flow()))
+    test_results.append(("Admissions Export", tester.test_admissions_export()))
     test_results.append(("Contact Flow", tester.test_contact_flow()))
+    test_results.append(("Contact Export", tester.test_contact_export()))
     
-    # 5. Test security
+    # 5. Test gallery features
+    test_results.append(("Gallery Upload Flow", tester.test_gallery_upload_flow()))
+    
+    # 6. Test email logs
+    test_results.append(("Email Logs", tester.test_email_logs()))
+    
+    # 7. Test security
     test_results.append(("Unauthorized Access", tester.test_unauthorized_access()))
     
-    # 6. Test logout
+    # 8. Test logout
     test_results.append(("Admin Logout", tester.test_logout()))
     
     # Print summary

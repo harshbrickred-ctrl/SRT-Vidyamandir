@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useAuth } from "@/context/AuthContext";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -10,31 +10,55 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger
+} from "@/components/ui/dropdown-menu";
 import api, { formatApiErrorDetail } from "@/lib/api";
 import { toast } from "sonner";
 import {
   House, Megaphone, CalendarBlank, Student, EnvelopeSimple,
-  Images, SignOut, Plus, Trash, Pencil, Eye
+  Images, SignOut, Plus, Trash, MagnifyingGlass, Export,
+  CaretDown, CheckCircle, XCircle, Clock, Queue, UploadSimple
 } from "@phosphor-icons/react";
+
+const BACKEND_URL = process.env.REACT_APP_BACKEND_URL;
+
+function SearchBar({ value, onChange, placeholder = "Search..." }) {
+  return (
+    <div className="relative" data-testid="search-bar">
+      <MagnifyingGlass size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5C6B61]" />
+      <Input
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className="pl-9 h-9 text-sm w-64"
+        data-testid="search-input"
+      />
+    </div>
+  );
+}
 
 function DashboardOverview({ stats }) {
   const cards = [
-    { label: "Applications", value: stats.total_contacts || 0, icon: Student, color: "bg-[#254030]" },
+    { label: "Total Applications", value: stats.total_admissions || 0, icon: Student, color: "bg-[#254030]" },
+    { label: "Pending", value: stats.pending_admissions || 0, icon: Clock, color: "bg-yellow-600" },
+    { label: "Approved", value: stats.approved_admissions || 0, icon: CheckCircle, color: "bg-green-700" },
     { label: "Announcements", value: stats.total_announcements || 0, icon: Megaphone, color: "bg-[#C8553D]" },
     { label: "Events", value: stats.total_events || 0, icon: CalendarBlank, color: "bg-[#254030]" },
     { label: "Messages", value: stats.total_contacts || 0, icon: EnvelopeSimple, color: "bg-[#C8553D]" },
+    { label: "Gallery", value: stats.total_gallery || 0, icon: Images, color: "bg-[#254030]" },
   ];
   return (
-    <div className="grid grid-cols-2 lg:grid-cols-4 gap-4" data-testid="dashboard-overview">
+    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7 gap-3" data-testid="dashboard-overview">
       {cards.map((c) => (
         <Card key={c.label} className="border border-[#DCD7CE] shadow-none">
-          <CardContent className="p-4 flex items-center gap-3">
-            <div className={`w-10 h-10 rounded-lg ${c.color} flex items-center justify-center flex-shrink-0`}>
-              <c.icon size={20} weight="fill" className="text-white" />
+          <CardContent className="p-3 flex items-center gap-2.5">
+            <div className={`w-9 h-9 rounded-lg ${c.color} flex items-center justify-center flex-shrink-0`}>
+              <c.icon size={18} weight="fill" className="text-white" />
             </div>
             <div>
-              <p className="text-2xl font-bold text-[#1D2A24]">{c.value}</p>
-              <p className="text-xs text-[#5C6B61]">{c.label}</p>
+              <p className="text-xl font-bold text-[#1D2A24] leading-tight">{c.value}</p>
+              <p className="text-[10px] text-[#5C6B61] leading-tight">{c.label}</p>
             </div>
           </CardContent>
         </Card>
@@ -47,10 +71,15 @@ function AnnouncementsManager() {
   const [items, setItems] = useState([]);
   const [form, setForm] = useState({ title: "", content: "", priority: "normal" });
   const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState("");
 
   const load = useCallback(async () => {
-    try { const { data } = await api.get("/announcements"); setItems(data); } catch {}
-  }, []);
+    try {
+      const params = search ? { search } : {};
+      const { data } = await api.get("/announcements", { params });
+      setItems(data);
+    } catch {}
+  }, [search]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -68,20 +97,20 @@ function AnnouncementsManager() {
   };
 
   const handleDelete = async (id) => {
-    try {
-      await api.delete(`/announcements/${id}`);
-      toast.success("Deleted");
-      load();
-    } catch { toast.error("Delete failed"); }
+    try { await api.delete(`/announcements/${id}`); toast.success("Deleted"); load(); }
+    catch { toast.error("Delete failed"); }
   };
 
   return (
     <div data-testid="announcements-manager">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
         <h3 className="text-lg font-semibold text-[#1D2A24]" style={{ fontFamily: "'Playfair Display', serif" }}>Announcements</h3>
-        <Button onClick={() => setShowForm(!showForm)} size="sm" className="bg-[#254030] hover:bg-[#1D2A24] text-white" data-testid="add-announcement-btn">
-          <Plus size={16} className="mr-1" /> Add New
-        </Button>
+        <div className="flex items-center gap-2">
+          <SearchBar value={search} onChange={setSearch} placeholder="Search announcements..." />
+          <Button onClick={() => setShowForm(!showForm)} size="sm" className="bg-[#254030] hover:bg-[#1D2A24] text-white" data-testid="add-announcement-btn">
+            <Plus size={16} className="mr-1" /> Add
+          </Button>
+        </div>
       </div>
       {showForm && (
         <Card className="mb-4 border-[#DCD7CE]">
@@ -111,12 +140,12 @@ function AnnouncementsManager() {
           </TableHeader>
           <TableBody>
             {items.length === 0 ? (
-              <TableRow><TableCell colSpan={4} className="text-center text-[#5C6B61] py-8">No announcements yet</TableCell></TableRow>
+              <TableRow><TableCell colSpan={4} className="text-center text-[#5C6B61] py-8">No announcements found</TableCell></TableRow>
             ) : items.map((a) => (
               <TableRow key={a.id}>
                 <TableCell className="font-medium text-[#1D2A24]">{a.title}</TableCell>
                 <TableCell>
-                  <Badge variant={a.priority === "urgent" ? "destructive" : a.priority === "high" ? "default" : "secondary"} className={a.priority === "urgent" ? "" : a.priority === "high" ? "bg-[#C8553D]" : ""}>
+                  <Badge variant={a.priority === "urgent" ? "destructive" : a.priority === "high" ? "default" : "secondary"} className={a.priority === "high" ? "bg-[#C8553D]" : ""}>
                     {a.priority}
                   </Badge>
                 </TableCell>
@@ -139,10 +168,18 @@ function EventsManager() {
   const [items, setItems] = useState([]);
   const [form, setForm] = useState({ title: "", description: "", date: "", category: "general", image_url: "" });
   const [showForm, setShowForm] = useState(false);
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("all");
 
   const load = useCallback(async () => {
-    try { const { data } = await api.get("/events"); setItems(data); } catch {}
-  }, []);
+    try {
+      const params = {};
+      if (search) params.search = search;
+      if (categoryFilter !== "all") params.category = categoryFilter;
+      const { data } = await api.get("/events", { params });
+      setItems(data);
+    } catch {}
+  }, [search, categoryFilter]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -166,11 +203,23 @@ function EventsManager() {
 
   return (
     <div data-testid="events-manager">
-      <div className="flex items-center justify-between mb-4">
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
         <h3 className="text-lg font-semibold text-[#1D2A24]" style={{ fontFamily: "'Playfair Display', serif" }}>Events</h3>
-        <Button onClick={() => setShowForm(!showForm)} size="sm" className="bg-[#254030] hover:bg-[#1D2A24] text-white" data-testid="add-event-btn">
-          <Plus size={16} className="mr-1" /> Add New
-        </Button>
+        <div className="flex items-center gap-2">
+          <SearchBar value={search} onChange={setSearch} placeholder="Search events..." />
+          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="h-9 rounded-md border border-input bg-transparent px-3 text-sm" data-testid="event-category-filter">
+            <option value="all">All Categories</option>
+            <option value="general">General</option>
+            <option value="clean_india">Clean India</option>
+            <option value="plantation">Plantation</option>
+            <option value="camp">Camp</option>
+            <option value="sports">Sports</option>
+            <option value="cultural">Cultural</option>
+          </select>
+          <Button onClick={() => setShowForm(!showForm)} size="sm" className="bg-[#254030] hover:bg-[#1D2A24] text-white" data-testid="add-event-btn">
+            <Plus size={16} className="mr-1" /> Add
+          </Button>
+        </div>
       </div>
       {showForm && (
         <Card className="mb-4 border-[#DCD7CE]">
@@ -189,7 +238,6 @@ function EventsManager() {
                   <option value="cultural">Cultural</option>
                 </select>
               </div>
-              <Input placeholder="Image URL (optional)" value={form.image_url} onChange={(e) => setForm(p => ({ ...p, image_url: e.target.value }))} className="h-10" data-testid="event-image-input" />
               <Button type="submit" size="sm" className="bg-[#C8553D] hover:bg-[#b04832] text-white" data-testid="save-event-btn">Save</Button>
             </form>
           </CardContent>
@@ -207,7 +255,7 @@ function EventsManager() {
           </TableHeader>
           <TableBody>
             {items.length === 0 ? (
-              <TableRow><TableCell colSpan={4} className="text-center text-[#5C6B61] py-8">No events yet</TableCell></TableRow>
+              <TableRow><TableCell colSpan={4} className="text-center text-[#5C6B61] py-8">No events found</TableCell></TableRow>
             ) : items.map((ev) => (
               <TableRow key={ev.id}>
                 <TableCell className="font-medium text-[#1D2A24]">{ev.title}</TableCell>
@@ -229,18 +277,74 @@ function EventsManager() {
 
 function AdmissionsViewer() {
   const [items, setItems] = useState([]);
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [classFilter, setClassFilter] = useState("all");
 
   const load = useCallback(async () => {
-    try { const { data } = await api.get("/admissions"); setItems(data); } catch {}
-  }, []);
+    try {
+      const params = {};
+      if (search) params.search = search;
+      if (statusFilter !== "all") params.status = statusFilter;
+      if (classFilter !== "all") params.class_filter = classFilter;
+      const { data } = await api.get("/admissions", { params });
+      setItems(data);
+    } catch {}
+  }, [search, statusFilter, classFilter]);
 
   useEffect(() => { load(); }, [load]);
 
+  const handleStatusUpdate = async (admissionId, newStatus) => {
+    try {
+      await api.put(`/admissions/${admissionId}/status`, { status: newStatus });
+      toast.success(`Application ${newStatus}`);
+      load();
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Status update failed");
+    }
+  };
+
+  const handleExport = () => {
+    const params = new URLSearchParams();
+    if (search) params.set("search", search);
+    if (statusFilter !== "all") params.set("status", statusFilter);
+    if (classFilter !== "all") params.set("class_filter", classFilter);
+    window.open(`${BACKEND_URL}/api/admissions/export?${params.toString()}`, "_blank");
+  };
+
+  const statusConfig = {
+    pending: { icon: Clock, color: "bg-yellow-100 text-yellow-800", label: "Pending" },
+    approved: { icon: CheckCircle, color: "bg-green-100 text-green-800", label: "Approved" },
+    rejected: { icon: XCircle, color: "bg-red-100 text-red-800", label: "Rejected" },
+    waitlisted: { icon: Queue, color: "bg-blue-100 text-blue-800", label: "Waitlisted" }
+  };
+
   return (
     <div data-testid="admissions-viewer">
-      <h3 className="text-lg font-semibold text-[#1D2A24] mb-4" style={{ fontFamily: "'Playfair Display', serif" }}>
-        Admission Applications
-      </h3>
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+        <h3 className="text-lg font-semibold text-[#1D2A24]" style={{ fontFamily: "'Playfair Display', serif" }}>
+          Admission Applications ({items.length})
+        </h3>
+        <div className="flex items-center gap-2 flex-wrap">
+          <SearchBar value={search} onChange={setSearch} placeholder="Search students..." />
+          <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="h-9 rounded-md border border-input bg-transparent px-3 text-sm" data-testid="admission-status-filter">
+            <option value="all">All Status</option>
+            <option value="pending">Pending</option>
+            <option value="approved">Approved</option>
+            <option value="rejected">Rejected</option>
+            <option value="waitlisted">Waitlisted</option>
+          </select>
+          <select value={classFilter} onChange={(e) => setClassFilter(e.target.value)} className="h-9 rounded-md border border-input bg-transparent px-3 text-sm" data-testid="admission-class-filter">
+            <option value="all">All Classes</option>
+            {["5th Standard","6th Standard","7th Standard","8th Standard","9th Standard","10th Standard","11th Arts","11th Commerce","11th Science","12th Arts","12th Commerce","12th Science"].map(c => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+          <Button onClick={handleExport} size="sm" variant="outline" className="border-[#254030] text-[#254030]" data-testid="export-admissions-btn">
+            <Export size={16} className="mr-1" /> CSV
+          </Button>
+        </div>
+      </div>
       <div className="border rounded-lg border-[#DCD7CE] overflow-x-auto">
         <Table>
           <TableHeader>
@@ -248,29 +352,59 @@ function AdmissionsViewer() {
               <TableHead className="text-[#1D2A24] font-semibold">Student</TableHead>
               <TableHead className="text-[#1D2A24] font-semibold">Parent</TableHead>
               <TableHead className="text-[#1D2A24] font-semibold">Class</TableHead>
-              <TableHead className="text-[#1D2A24] font-semibold">Phone</TableHead>
+              <TableHead className="text-[#1D2A24] font-semibold">Contact</TableHead>
               <TableHead className="text-[#1D2A24] font-semibold">Status</TableHead>
               <TableHead className="text-[#1D2A24] font-semibold">Date</TableHead>
+              <TableHead className="text-[#1D2A24] font-semibold text-right">Action</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {items.length === 0 ? (
-              <TableRow><TableCell colSpan={6} className="text-center text-[#5C6B61] py-8">No applications yet</TableCell></TableRow>
-            ) : items.map((a) => (
-              <TableRow key={a.id}>
-                <TableCell className="font-medium text-[#1D2A24]">{a.student_name}</TableCell>
-                <TableCell className="text-[#5C6B61]">{a.parent_name}</TableCell>
-                <TableCell className="text-[#5C6B61]">{a.class_applying}</TableCell>
-                <TableCell className="text-[#5C6B61]">{a.phone}</TableCell>
-                <TableCell>
-                  <Badge variant={a.status === "approved" ? "default" : a.status === "rejected" ? "destructive" : "secondary"}
-                    className={a.status === "approved" ? "bg-[#254030]" : ""}>
-                    {a.status}
-                  </Badge>
-                </TableCell>
-                <TableCell className="text-sm text-[#5C6B61]">{a.submitted_at ? new Date(a.submitted_at).toLocaleDateString() : "—"}</TableCell>
-              </TableRow>
-            ))}
+              <TableRow><TableCell colSpan={7} className="text-center text-[#5C6B61] py-8">No applications found</TableCell></TableRow>
+            ) : items.map((a) => {
+              const sc = statusConfig[a.status] || statusConfig.pending;
+              return (
+                <TableRow key={a.id}>
+                  <TableCell className="font-medium text-[#1D2A24]">{a.student_name}</TableCell>
+                  <TableCell className="text-[#5C6B61] text-sm">{a.parent_name}</TableCell>
+                  <TableCell className="text-[#5C6B61] text-sm">{a.class_applying}</TableCell>
+                  <TableCell className="text-[#5C6B61] text-sm">
+                    <div>{a.email}</div>
+                    <div className="text-xs">{a.phone}</div>
+                  </TableCell>
+                  <TableCell>
+                    <span className={`inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium ${sc.color}`}>
+                      <sc.icon size={12} weight="bold" />
+                      {sc.label}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-sm text-[#5C6B61]">{a.submitted_at ? new Date(a.submitted_at).toLocaleDateString() : "—"}</TableCell>
+                  <TableCell className="text-right">
+                    <DropdownMenu>
+                      <DropdownMenuTrigger asChild>
+                        <Button variant="outline" size="sm" className="text-xs" data-testid={`status-dropdown-${a.id}`}>
+                          Update <CaretDown size={12} className="ml-1" />
+                        </Button>
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => handleStatusUpdate(a.id, "approved")} className="text-green-700" data-testid={`approve-${a.id}`}>
+                          <CheckCircle size={14} className="mr-2" /> Approve
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleStatusUpdate(a.id, "rejected")} className="text-red-700" data-testid={`reject-${a.id}`}>
+                          <XCircle size={14} className="mr-2" /> Reject
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleStatusUpdate(a.id, "waitlisted")} className="text-blue-700" data-testid={`waitlist-${a.id}`}>
+                          <Queue size={14} className="mr-2" /> Waitlist
+                        </DropdownMenuItem>
+                        <DropdownMenuItem onClick={() => handleStatusUpdate(a.id, "pending")} className="text-yellow-700" data-testid={`pending-${a.id}`}>
+                          <Clock size={14} className="mr-2" /> Pending
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       </div>
@@ -280,21 +414,40 @@ function AdmissionsViewer() {
 
 function MessagesViewer() {
   const [items, setItems] = useState([]);
+  const [search, setSearch] = useState("");
 
   const load = useCallback(async () => {
-    try { const { data } = await api.get("/contact"); setItems(data); } catch {}
-  }, []);
+    try {
+      const params = search ? { search } : {};
+      const { data } = await api.get("/contact", { params });
+      setItems(data);
+    } catch {}
+  }, [search]);
 
   useEffect(() => { load(); }, [load]);
 
+  const handleExport = () => {
+    const params = new URLSearchParams();
+    if (search) params.set("search", search);
+    window.open(`${BACKEND_URL}/api/contact/export?${params.toString()}`, "_blank");
+  };
+
   return (
     <div data-testid="messages-viewer">
-      <h3 className="text-lg font-semibold text-[#1D2A24] mb-4" style={{ fontFamily: "'Playfair Display', serif" }}>
-        Contact Messages
-      </h3>
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+        <h3 className="text-lg font-semibold text-[#1D2A24]" style={{ fontFamily: "'Playfair Display', serif" }}>
+          Contact Messages ({items.length})
+        </h3>
+        <div className="flex items-center gap-2">
+          <SearchBar value={search} onChange={setSearch} placeholder="Search messages..." />
+          <Button onClick={handleExport} size="sm" variant="outline" className="border-[#254030] text-[#254030]" data-testid="export-messages-btn">
+            <Export size={16} className="mr-1" /> CSV
+          </Button>
+        </div>
+      </div>
       <div className="space-y-3">
         {items.length === 0 ? (
-          <p className="text-center text-[#5C6B61] py-8">No messages yet</p>
+          <p className="text-center text-[#5C6B61] py-8">No messages found</p>
         ) : items.map((m) => (
           <Card key={m.id} className="border-[#DCD7CE] shadow-none">
             <CardContent className="p-4">
@@ -315,6 +468,163 @@ function MessagesViewer() {
   );
 }
 
+function GalleryManager() {
+  const [items, setItems] = useState([]);
+  const [showUpload, setShowUpload] = useState(false);
+  const [uploadTitle, setUploadTitle] = useState("");
+  const [uploadCategory, setUploadCategory] = useState("general");
+  const [uploadDesc, setUploadDesc] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const [categoryFilter, setCategoryFilter] = useState("all");
+  const fileRef = useRef(null);
+
+  const load = useCallback(async () => {
+    try {
+      const params = categoryFilter !== "all" ? { category: categoryFilter } : {};
+      const { data } = await api.get("/gallery", { params });
+      setItems(data);
+    } catch {}
+  }, [categoryFilter]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleUpload = async (e) => {
+    e.preventDefault();
+    const file = fileRef.current?.files?.[0];
+    if (!file) { toast.error("Please select an image"); return; }
+    if (!uploadTitle.trim()) { toast.error("Please enter a title"); return; }
+
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+      const params = new URLSearchParams({ title: uploadTitle, category: uploadCategory, description: uploadDesc });
+      await api.post(`/gallery/upload?${params.toString()}`, formData, {
+        headers: { "Content-Type": "multipart/form-data" }
+      });
+      toast.success("Image uploaded!");
+      setUploadTitle("");
+      setUploadCategory("general");
+      setUploadDesc("");
+      if (fileRef.current) fileRef.current.value = "";
+      setShowUpload(false);
+      load();
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const handleDelete = async (id) => {
+    try { await api.delete(`/gallery/${id}`); toast.success("Deleted"); load(); }
+    catch { toast.error("Delete failed"); }
+  };
+
+  return (
+    <div data-testid="gallery-manager">
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+        <h3 className="text-lg font-semibold text-[#1D2A24]" style={{ fontFamily: "'Playfair Display', serif" }}>
+          Gallery ({items.length})
+        </h3>
+        <div className="flex items-center gap-2">
+          <select value={categoryFilter} onChange={(e) => setCategoryFilter(e.target.value)} className="h-9 rounded-md border border-input bg-transparent px-3 text-sm" data-testid="gallery-category-filter">
+            <option value="all">All Categories</option>
+            <option value="campus">Campus</option>
+            <option value="events">Events</option>
+            <option value="sports">Sports</option>
+            <option value="academics">Academics</option>
+            <option value="general">General</option>
+          </select>
+          <Button onClick={() => setShowUpload(!showUpload)} size="sm" className="bg-[#254030] hover:bg-[#1D2A24] text-white" data-testid="upload-gallery-btn">
+            <UploadSimple size={16} className="mr-1" /> Upload
+          </Button>
+        </div>
+      </div>
+
+      {showUpload && (
+        <Card className="mb-4 border-[#DCD7CE]">
+          <CardContent className="p-4">
+            <form onSubmit={handleUpload} className="space-y-3" data-testid="gallery-upload-form">
+              <Input placeholder="Image Title" value={uploadTitle} onChange={(e) => setUploadTitle(e.target.value)} required className="h-10" data-testid="gallery-title-input" />
+              <div className="grid grid-cols-2 gap-3">
+                <select value={uploadCategory} onChange={(e) => setUploadCategory(e.target.value)} className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 text-sm" data-testid="gallery-category-select">
+                  <option value="campus">Campus</option>
+                  <option value="events">Events</option>
+                  <option value="sports">Sports</option>
+                  <option value="academics">Academics</option>
+                  <option value="general">General</option>
+                </select>
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/gif,image/webp"
+                  className="flex h-10 w-full rounded-md border border-input bg-transparent px-3 py-2 text-sm file:border-0 file:bg-transparent file:text-sm"
+                  data-testid="gallery-file-input"
+                />
+              </div>
+              <Input placeholder="Description (optional)" value={uploadDesc} onChange={(e) => setUploadDesc(e.target.value)} className="h-10" data-testid="gallery-desc-input" />
+              <Button type="submit" disabled={uploading} size="sm" className="bg-[#C8553D] hover:bg-[#b04832] text-white" data-testid="upload-submit-btn">
+                {uploading ? "Uploading..." : "Upload Image"}
+              </Button>
+            </form>
+          </CardContent>
+        </Card>
+      )}
+
+      {items.length === 0 ? (
+        <p className="text-center text-[#5C6B61] py-8">No gallery images. Upload your first image above.</p>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+          {items.map((item) => (
+            <Card key={item.id} className="border-[#DCD7CE] shadow-none overflow-hidden group" data-testid={`gallery-item-${item.id}`}>
+              <div className="aspect-square bg-[#EAE6DF] relative overflow-hidden">
+                {item.storage_path ? (
+                  <GalleryImage galleryId={item.id} alt={item.title} />
+                ) : item.image_url ? (
+                  <img src={item.image_url} alt={item.title} className="w-full h-full object-cover" />
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center">
+                    <Images size={32} className="text-[#5C6B61]" />
+                  </div>
+                )}
+                <div className="absolute inset-0 bg-black/40 opacity-0 group-hover:opacity-100 transition-opacity flex items-center justify-center">
+                  <Button variant="ghost" size="icon" className="text-white hover:bg-white/20" onClick={() => handleDelete(item.id)} data-testid={`delete-gallery-${item.id}`}>
+                    <Trash size={20} />
+                  </Button>
+                </div>
+              </div>
+              <CardContent className="p-3">
+                <p className="text-sm font-medium text-[#1D2A24] truncate">{item.title}</p>
+                <p className="text-xs text-[#5C6B61]">{item.category}</p>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function GalleryImage({ galleryId, alt }) {
+  const [src, setSrc] = useState(null);
+
+  useEffect(() => {
+    let revoke = null;
+    api.get(`/gallery/image/${galleryId}`, { responseType: "blob" })
+      .then(res => {
+        const url = URL.createObjectURL(res.data);
+        setSrc(url);
+        revoke = url;
+      })
+      .catch(() => {});
+    return () => { if (revoke) URL.revokeObjectURL(revoke); };
+  }, [galleryId]);
+
+  if (!src) return <div className="w-full h-full flex items-center justify-center"><Images size={32} className="text-[#5C6B61] animate-pulse" /></div>;
+  return <img src={src} alt={alt} className="w-full h-full object-cover" />;
+}
+
 export default function AdminDashboard() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -331,7 +641,6 @@ export default function AdminDashboard() {
 
   return (
     <div className="min-h-screen bg-[#F9F8F6]" data-testid="admin-dashboard">
-      {/* Top bar */}
       <div className="bg-[#1D2A24] text-white">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-center justify-between h-16">
           <div className="flex items-center gap-3">
@@ -363,16 +672,19 @@ export default function AdminDashboard() {
         <DashboardOverview stats={stats} />
 
         <div className="mt-8">
-          <Tabs defaultValue="announcements" data-testid="admin-tabs">
+          <Tabs defaultValue="admissions" data-testid="admin-tabs">
             <TabsList className="bg-[#EAE6DF] rounded-full p-1 h-auto flex-wrap">
+              <TabsTrigger value="admissions" className="rounded-full data-[state=active]:bg-[#254030] data-[state=active]:text-white px-4 py-2 text-sm" data-testid="tab-admissions">
+                <Student size={16} className="mr-1.5" /> Admissions
+              </TabsTrigger>
               <TabsTrigger value="announcements" className="rounded-full data-[state=active]:bg-[#254030] data-[state=active]:text-white px-4 py-2 text-sm" data-testid="tab-announcements">
                 <Megaphone size={16} className="mr-1.5" /> Announcements
               </TabsTrigger>
               <TabsTrigger value="events" className="rounded-full data-[state=active]:bg-[#254030] data-[state=active]:text-white px-4 py-2 text-sm" data-testid="tab-events">
                 <CalendarBlank size={16} className="mr-1.5" /> Events
               </TabsTrigger>
-              <TabsTrigger value="admissions" className="rounded-full data-[state=active]:bg-[#254030] data-[state=active]:text-white px-4 py-2 text-sm" data-testid="tab-admissions">
-                <Student size={16} className="mr-1.5" /> Admissions
+              <TabsTrigger value="gallery" className="rounded-full data-[state=active]:bg-[#254030] data-[state=active]:text-white px-4 py-2 text-sm" data-testid="tab-gallery">
+                <Images size={16} className="mr-1.5" /> Gallery
               </TabsTrigger>
               <TabsTrigger value="messages" className="rounded-full data-[state=active]:bg-[#254030] data-[state=active]:text-white px-4 py-2 text-sm" data-testid="tab-messages">
                 <EnvelopeSimple size={16} className="mr-1.5" /> Messages
@@ -380,9 +692,10 @@ export default function AdminDashboard() {
             </TabsList>
 
             <div className="mt-6">
+              <TabsContent value="admissions"><AdmissionsViewer /></TabsContent>
               <TabsContent value="announcements"><AnnouncementsManager /></TabsContent>
               <TabsContent value="events"><EventsManager /></TabsContent>
-              <TabsContent value="admissions"><AdmissionsViewer /></TabsContent>
+              <TabsContent value="gallery"><GalleryManager /></TabsContent>
               <TabsContent value="messages"><MessagesViewer /></TabsContent>
             </div>
           </Tabs>

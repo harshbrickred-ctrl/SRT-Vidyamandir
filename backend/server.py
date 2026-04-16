@@ -4,18 +4,21 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).parent
 load_dotenv(ROOT_DIR / '.env')
 
-from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends
+from fastapi import FastAPI, APIRouter, HTTPException, Request, Response, Depends, UploadFile, File, Query
+from fastapi.responses import StreamingResponse
 from starlette.middleware.cors import CORSMiddleware
 from motor.motor_asyncio import AsyncIOMotorClient
 from bson import ObjectId
 import os
+import io
+import csv
 import logging
 import bcrypt
 import jwt
 import uuid
-import secrets
+import requests
 from datetime import datetime, timezone, timedelta
-from pydantic import BaseModel, Field, ConfigDict
+from pydantic import BaseModel, Field
 from typing import List, Optional
 
 # MongoDB connection
@@ -25,13 +28,64 @@ db = client[os.environ['DB_NAME']]
 
 JWT_ALGORITHM = "HS256"
 
+# --- OBJECT STORAGE ---
+STORAGE_URL = "https://integrations.emergentagent.com/objstore/api/v1/storage"
+EMERGENT_KEY = os.environ.get("EMERGENT_LLM_KEY")
+APP_NAME = "srt-vidyamandir"
+storage_key = None
+
+def init_storage():
+    global storage_key
+    if storage_key:
+        return storage_key
+    resp = requests.post(f"{STORAGE_URL}/init", json={"emergent_key": EMERGENT_KEY}, timeout=30)
+    resp.raise_for_status()
+    storage_key = resp.json()["storage_key"]
+    return storage_key
+
+def put_object(path: str, data: bytes, content_type: str) -> dict:
+    key = init_storage()
+    resp = requests.put(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key, "Content-Type": content_type},
+        data=data, timeout=120
+    )
+    resp.raise_for_status()
+    return resp.json()
+
+def get_object(path: str):
+    key = init_storage()
+    resp = requests.get(
+        f"{STORAGE_URL}/objects/{path}",
+        headers={"X-Storage-Key": key}, timeout=60
+    )
+    resp.raise_for_status()
+    return resp.content, resp.headers.get("Content-Type", "application/octet-stream")
+
+# --- MOCK EMAIL SERVICE ---
+async def send_mock_email(to_email: str, subject: str, body: str):
+    """Mock email - logs to console. Replace with real email service later."""
+    logger.info(f"[MOCK EMAIL] To: {to_email} | Subject: {subject}")
+    logger.info(f"[MOCK EMAIL] Body: {body}")
+    try:
+        await db.email_logs.insert_one({
+            "id": str(uuid.uuid4()),
+            "to": to_email,
+            "subject": subject,
+            "body": body,
+            "status": "mock_sent",
+            "sent_at": datetime.now(timezone.utc).isoformat()
+        })
+    except Exception as e:
+        logger.error(f"Failed to log email: {e}")
+
+# --- AUTH HELPERS ---
 def get_jwt_secret():
     return os.environ["JWT_SECRET"]
 
 def hash_password(password: str) -> str:
     salt = bcrypt.gensalt()
-    hashed = bcrypt.hashpw(password.encode("utf-8"), salt)
-    return hashed.decode("utf-8")
+    return bcrypt.hashpw(password.encode("utf-8"), salt).decode("utf-8")
 
 def verify_password(plain_password: str, hashed_password: str) -> bool:
     return bcrypt.checkpw(plain_password.encode("utf-8"), hashed_password.encode("utf-8"))
@@ -67,7 +121,7 @@ async def get_current_user(request: Request) -> dict:
     except jwt.InvalidTokenError:
         raise HTTPException(status_code=401, detail="Invalid token")
 
-# Models
+# --- MODELS ---
 class LoginRequest(BaseModel):
     email: str
     password: str
@@ -109,6 +163,9 @@ class AdmissionCreate(BaseModel):
     stream: Optional[str] = None
     additional_info: Optional[str] = None
 
+class AdmissionStatusUpdate(BaseModel):
+    status: str
+
 class ContactCreate(BaseModel):
     name: str
     email: str
@@ -116,13 +173,7 @@ class ContactCreate(BaseModel):
     subject: str
     message: str
 
-class GalleryCreate(BaseModel):
-    title: str
-    image_url: str
-    category: str = "general"
-    description: Optional[str] = None
-
-# App
+# --- APP ---
 app = FastAPI()
 api_router = APIRouter(prefix="/api")
 
@@ -154,8 +205,14 @@ async def logout(response: Response):
 
 # --- ANNOUNCEMENTS ---
 @api_router.get("/announcements")
-async def get_announcements():
-    announcements = await db.announcements.find({}, {"_id": 0}).sort("created_at", -1).to_list(100)
+async def get_announcements(search: Optional[str] = None):
+    query = {}
+    if search:
+        query["$or"] = [
+            {"title": {"$regex": search, "$options": "i"}},
+            {"content": {"$regex": search, "$options": "i"}}
+        ]
+    announcements = await db.announcements.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
     return announcements
 
 @api_router.post("/announcements")
@@ -196,8 +253,19 @@ async def delete_announcement(announcement_id: str, user: dict = Depends(get_cur
 
 # --- EVENTS ---
 @api_router.get("/events")
-async def get_events():
-    events = await db.events.find({}, {"_id": 0}).sort("created_at", -1).to_list(100)
+async def get_events(search: Optional[str] = None, category: Optional[str] = None):
+    query = {}
+    conditions = []
+    if search:
+        conditions.append({"$or": [
+            {"title": {"$regex": search, "$options": "i"}},
+            {"description": {"$regex": search, "$options": "i"}}
+        ]})
+    if category and category != "all":
+        conditions.append({"category": category})
+    if conditions:
+        query = {"$and": conditions} if len(conditions) > 1 else conditions[0]
+    events = await db.events.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
     return events
 
 @api_router.post("/events")
@@ -258,23 +326,122 @@ async def submit_admission(data: AdmissionCreate):
     }
     await db.admissions.insert_one(doc)
     doc.pop("_id", None)
+
+    # Send mock email to applicant
+    await send_mock_email(
+        data.email,
+        "Application Received - S.R.T. Vidyamandir",
+        f"Dear {data.parent_name},\n\nThank you for submitting an admission application for {data.student_name} to S.R.T. Vidyamandir High School & Junior College.\n\nClass Applied: {data.class_applying}\nApplication ID: {doc['id']}\n\nYour application is currently under review. We will contact you soon regarding the next steps.\n\nBest regards,\nS.R.T. Vidyamandir Admissions Team"
+    )
+
+    # Send mock email to admin
+    admin_email = os.environ.get("ADMIN_EMAIL", "admin@srtvidyamandir.com")
+    await send_mock_email(
+        admin_email,
+        f"New Admission Application - {data.student_name}",
+        f"A new admission application has been received:\n\nStudent: {data.student_name}\nParent: {data.parent_name}\nClass: {data.class_applying}\nEmail: {data.email}\nPhone: {data.phone}\n\nPlease review the application in the admin dashboard."
+    )
+
     return doc
 
 @api_router.get("/admissions")
-async def get_admissions(user: dict = Depends(get_current_user)):
+async def get_admissions(
+    user: dict = Depends(get_current_user),
+    search: Optional[str] = None,
+    status: Optional[str] = None,
+    class_filter: Optional[str] = None
+):
     if user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
-    admissions = await db.admissions.find({}, {"_id": 0}).sort("submitted_at", -1).to_list(500)
+    query = {}
+    conditions = []
+    if search:
+        conditions.append({"$or": [
+            {"student_name": {"$regex": search, "$options": "i"}},
+            {"parent_name": {"$regex": search, "$options": "i"}},
+            {"email": {"$regex": search, "$options": "i"}},
+            {"phone": {"$regex": search, "$options": "i"}}
+        ]})
+    if status and status != "all":
+        conditions.append({"status": status})
+    if class_filter and class_filter != "all":
+        conditions.append({"class_applying": class_filter})
+    if conditions:
+        query = {"$and": conditions} if len(conditions) > 1 else conditions[0]
+    admissions = await db.admissions.find(query, {"_id": 0}).sort("submitted_at", -1).to_list(500)
     return admissions
 
 @api_router.put("/admissions/{admission_id}/status")
-async def update_admission_status(admission_id: str, status: str, user: dict = Depends(get_current_user)):
+async def update_admission_status(admission_id: str, data: AdmissionStatusUpdate, user: dict = Depends(get_current_user)):
     if user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
-    result = await db.admissions.update_one({"id": admission_id}, {"$set": {"status": status, "updated_at": datetime.now(timezone.utc).isoformat()}})
+    if data.status not in ("pending", "approved", "rejected", "waitlisted"):
+        raise HTTPException(status_code=400, detail="Invalid status")
+    admission = await db.admissions.find_one({"id": admission_id}, {"_id": 0})
+    if not admission:
+        raise HTTPException(status_code=404, detail="Admission not found")
+    result = await db.admissions.update_one(
+        {"id": admission_id},
+        {"$set": {"status": data.status, "updated_at": datetime.now(timezone.utc).isoformat(), "updated_by": user["email"]}}
+    )
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Admission not found")
-    return {"message": "Status updated"}
+
+    # Send mock email notification to applicant about status change
+    status_messages = {
+        "approved": f"We are pleased to inform you that the admission application for {admission['student_name']} has been APPROVED! Please visit the school with the required documents to complete the admission process.",
+        "rejected": f"We regret to inform you that the admission application for {admission['student_name']} could not be accepted at this time. Please contact the school office for more information.",
+        "waitlisted": f"The admission application for {admission['student_name']} has been placed on the WAITLIST. We will notify you if a seat becomes available.",
+        "pending": f"The admission application for {admission['student_name']} has been set back to pending review."
+    }
+    await send_mock_email(
+        admission.get("email", ""),
+        f"Application Status Update - S.R.T. Vidyamandir",
+        f"Dear {admission.get('parent_name', 'Parent')},\n\n{status_messages.get(data.status, '')}\n\nApplication ID: {admission_id}\nClass Applied: {admission.get('class_applying', '')}\n\nBest regards,\nS.R.T. Vidyamandir Admissions Team"
+    )
+
+    return {"message": "Status updated", "status": data.status}
+
+@api_router.get("/admissions/export")
+async def export_admissions(
+    user: dict = Depends(get_current_user),
+    search: Optional[str] = None,
+    status: Optional[str] = None,
+    class_filter: Optional[str] = None
+):
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    query = {}
+    conditions = []
+    if search:
+        conditions.append({"$or": [
+            {"student_name": {"$regex": search, "$options": "i"}},
+            {"parent_name": {"$regex": search, "$options": "i"}}
+        ]})
+    if status and status != "all":
+        conditions.append({"status": status})
+    if class_filter and class_filter != "all":
+        conditions.append({"class_applying": class_filter})
+    if conditions:
+        query = {"$and": conditions} if len(conditions) > 1 else conditions[0]
+    admissions = await db.admissions.find(query, {"_id": 0}).sort("submitted_at", -1).to_list(500)
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Student Name", "Parent Name", "Email", "Phone", "DOB", "Gender", "Class", "Stream", "Previous School", "Address", "Status", "Submitted At"])
+    for a in admissions:
+        writer.writerow([
+            a.get("student_name", ""), a.get("parent_name", ""), a.get("email", ""),
+            a.get("phone", ""), a.get("date_of_birth", ""), a.get("gender", ""),
+            a.get("class_applying", ""), a.get("stream", ""), a.get("previous_school", ""),
+            a.get("address", ""), a.get("status", ""), a.get("submitted_at", "")
+        ])
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=admissions_export_{datetime.now().strftime('%Y%m%d')}.csv"}
+    )
 
 # --- CONTACT ---
 @api_router.post("/contact")
@@ -291,60 +458,165 @@ async def submit_contact(data: ContactCreate):
     }
     await db.contact_messages.insert_one(doc)
     doc.pop("_id", None)
+
+    # Send mock email confirmation to sender
+    await send_mock_email(
+        data.email,
+        "Message Received - S.R.T. Vidyamandir",
+        f"Dear {data.name},\n\nThank you for contacting S.R.T. Vidyamandir. We have received your message regarding \"{data.subject}\" and will respond as soon as possible.\n\nBest regards,\nS.R.T. Vidyamandir"
+    )
+
+    # Notify admin
+    admin_email = os.environ.get("ADMIN_EMAIL", "admin@srtvidyamandir.com")
+    await send_mock_email(
+        admin_email,
+        f"New Contact Message - {data.subject}",
+        f"New message from {data.name} ({data.email}):\n\nSubject: {data.subject}\nMessage: {data.message}\nPhone: {data.phone or 'N/A'}"
+    )
+
     return doc
 
 @api_router.get("/contact")
-async def get_contacts(user: dict = Depends(get_current_user)):
+async def get_contacts(user: dict = Depends(get_current_user), search: Optional[str] = None):
     if user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
-    contacts = await db.contact_messages.find({}, {"_id": 0}).sort("submitted_at", -1).to_list(500)
+    query = {}
+    if search:
+        query["$or"] = [
+            {"name": {"$regex": search, "$options": "i"}},
+            {"email": {"$regex": search, "$options": "i"}},
+            {"subject": {"$regex": search, "$options": "i"}}
+        ]
+    contacts = await db.contact_messages.find(query, {"_id": 0}).sort("submitted_at", -1).to_list(500)
     return contacts
 
-# --- GALLERY ---
-@api_router.get("/gallery")
-async def get_gallery():
-    gallery = await db.gallery.find({}, {"_id": 0}).sort("created_at", -1).to_list(100)
-    return gallery
-
-@api_router.post("/gallery")
-async def create_gallery_item(data: GalleryCreate, user: dict = Depends(get_current_user)):
+@api_router.get("/contact/export")
+async def export_contacts(user: dict = Depends(get_current_user), search: Optional[str] = None):
     if user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
+    query = {}
+    if search:
+        query["$or"] = [
+            {"name": {"$regex": search, "$options": "i"}},
+            {"email": {"$regex": search, "$options": "i"}}
+        ]
+    contacts = await db.contact_messages.find(query, {"_id": 0}).sort("submitted_at", -1).to_list(500)
+
+    output = io.StringIO()
+    writer = csv.writer(output)
+    writer.writerow(["Name", "Email", "Phone", "Subject", "Message", "Status", "Submitted At"])
+    for c in contacts:
+        writer.writerow([c.get("name",""), c.get("email",""), c.get("phone",""), c.get("subject",""), c.get("message",""), c.get("status",""), c.get("submitted_at","")])
+    output.seek(0)
+    return StreamingResponse(
+        iter([output.getvalue()]),
+        media_type="text/csv",
+        headers={"Content-Disposition": f"attachment; filename=contacts_export_{datetime.now().strftime('%Y%m%d')}.csv"}
+    )
+
+# --- GALLERY (with Object Storage) ---
+@api_router.get("/gallery")
+async def get_gallery(category: Optional[str] = None):
+    query = {"is_deleted": {"$ne": True}}
+    if category and category != "all":
+        query["category"] = category
+    gallery = await db.gallery.find(query, {"_id": 0}).sort("created_at", -1).to_list(100)
+    return gallery
+
+@api_router.post("/gallery/upload")
+async def upload_gallery_image(
+    file: UploadFile = File(...),
+    title: str = Query(...),
+    category: str = Query("general"),
+    description: str = Query(""),
+    user: dict = Depends(get_current_user)
+):
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    allowed_types = ["image/jpeg", "image/png", "image/gif", "image/webp"]
+    if file.content_type not in allowed_types:
+        raise HTTPException(status_code=400, detail=f"File type not allowed. Allowed: {', '.join(allowed_types)}")
+
+    data = await file.read()
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="File size exceeds 10MB limit")
+
+    ext = file.filename.split(".")[-1] if "." in file.filename else "jpg"
+    storage_path = f"{APP_NAME}/gallery/{uuid.uuid4()}.{ext}"
+
+    try:
+        result = put_object(storage_path, data, file.content_type)
+    except Exception as e:
+        logger.error(f"Storage upload failed: {e}")
+        raise HTTPException(status_code=500, detail="Failed to upload image")
+
     doc = {
         "id": str(uuid.uuid4()),
-        "title": data.title,
-        "image_url": data.image_url,
-        "category": data.category,
-        "description": data.description or "",
+        "title": title,
+        "category": category,
+        "description": description,
+        "storage_path": result["path"],
+        "original_filename": file.filename,
+        "content_type": file.content_type,
+        "size": result.get("size", len(data)),
+        "is_deleted": False,
         "created_at": datetime.now(timezone.utc).isoformat()
     }
     await db.gallery.insert_one(doc)
     doc.pop("_id", None)
     return doc
 
+@api_router.get("/gallery/image/{gallery_id}")
+async def get_gallery_image(gallery_id: str):
+    record = await db.gallery.find_one({"id": gallery_id, "is_deleted": {"$ne": True}}, {"_id": 0})
+    if not record or not record.get("storage_path"):
+        raise HTTPException(status_code=404, detail="Image not found")
+    try:
+        data, content_type = get_object(record["storage_path"])
+        return Response(content=data, media_type=record.get("content_type", content_type))
+    except Exception as e:
+        logger.error(f"Storage download failed: {e}")
+        raise HTTPException(status_code=500, detail="Failed to retrieve image")
+
 @api_router.delete("/gallery/{gallery_id}")
 async def delete_gallery_item(gallery_id: str, user: dict = Depends(get_current_user)):
     if user.get("role") != "admin":
         raise HTTPException(status_code=403, detail="Admin access required")
-    result = await db.gallery.delete_one({"id": gallery_id})
-    if result.deleted_count == 0:
+    result = await db.gallery.update_one({"id": gallery_id}, {"$set": {"is_deleted": True}})
+    if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Gallery item not found")
     return {"message": "Deleted"}
 
-# --- STATS (public) ---
+# --- EMAIL LOGS ---
+@api_router.get("/email-logs")
+async def get_email_logs(user: dict = Depends(get_current_user)):
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    logs = await db.email_logs.find({}, {"_id": 0}).sort("sent_at", -1).to_list(100)
+    return logs
+
+# --- STATS ---
 @api_router.get("/stats")
 async def get_stats():
     students = await db.admissions.count_documents({})
     announcements = await db.announcements.count_documents({})
     events = await db.events.count_documents({})
     contacts = await db.contact_messages.count_documents({})
+    gallery = await db.gallery.count_documents({"is_deleted": {"$ne": True}})
+    pending = await db.admissions.count_documents({"status": "pending"})
+    approved = await db.admissions.count_documents({"status": "approved"})
     return {
         "total_students": max(students, 1000),
         "total_staff": 50,
         "result_percentage": 95,
         "total_announcements": announcements,
         "total_events": events,
-        "total_contacts": contacts
+        "total_contacts": contacts,
+        "total_gallery": gallery,
+        "total_admissions": students,
+        "pending_admissions": pending,
+        "approved_admissions": approved
     }
 
 # Include router
@@ -363,8 +635,13 @@ logger = logging.getLogger(__name__)
 
 @app.on_event("startup")
 async def startup():
-    # Create indexes
     await db.users.create_index("email", unique=True)
+    # Init storage
+    try:
+        init_storage()
+        logger.info("Object storage initialized")
+    except Exception as e:
+        logger.error(f"Storage init failed: {e}")
     # Seed admin
     admin_email = os.environ.get("ADMIN_EMAIL", "admin@example.com").lower()
     admin_password = os.environ.get("ADMIN_PASSWORD", "admin123")
@@ -372,20 +649,17 @@ async def startup():
     if existing is None:
         hashed = hash_password(admin_password)
         await db.users.insert_one({
-            "email": admin_email,
-            "password_hash": hashed,
-            "name": "Admin",
-            "role": "admin",
+            "email": admin_email, "password_hash": hashed,
+            "name": "Admin", "role": "admin",
             "created_at": datetime.now(timezone.utc).isoformat()
         })
         logger.info(f"Admin user created: {admin_email}")
     elif not verify_password(admin_password, existing["password_hash"]):
         await db.users.update_one({"email": admin_email}, {"$set": {"password_hash": hash_password(admin_password)}})
         logger.info("Admin password updated")
-    # Write test credentials
     os.makedirs("/app/memory", exist_ok=True)
     with open("/app/memory/test_credentials.md", "w") as f:
-        f.write(f"# Test Credentials\n\n## Admin\n- Email: {admin_email}\n- Password: {admin_password}\n- Role: admin\n\n## Auth Endpoints\n- POST /api/auth/login\n- GET /api/auth/me\n- POST /api/auth/logout\n")
+        f.write(f"# Test Credentials\n\n## Admin\n- Email: {admin_email}\n- Password: {admin_password}\n- Role: admin\n\n## Auth Endpoints\n- POST /api/auth/login\n- GET /api/auth/me\n- POST /api/auth/logout\n\n## All Endpoints\n- GET /api/announcements?search=\n- GET /api/events?search=&category=\n- GET /api/admissions?search=&status=&class_filter=\n- PUT /api/admissions/{{id}}/status (body: {{\"status\": \"approved\"}})\n- GET /api/admissions/export?search=&status=&class_filter=\n- GET /api/contact?search=\n- GET /api/contact/export?search=\n- POST /api/gallery/upload (multipart, query: title, category, description)\n- GET /api/gallery/image/{{id}}\n- DELETE /api/gallery/{{id}}\n- GET /api/email-logs\n")
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
