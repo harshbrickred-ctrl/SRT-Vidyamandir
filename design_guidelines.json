@@ -1,0 +1,130 @@
+{
+  "theme": "light",
+  "archetype": "1 - Organic & Earthy",
+  "colors": {
+    "background": "#F9F8F6",
+    "foreground": "#1D2A24",
+    "primary": "#254030",
+    "primary_foreground": "#FFFFFF",
+    "secondary": "#EAE6DF",
+    "secondary_foreground": "#1D2A24",
+    "accent": "#C8553D",
+    "accent_foreground": "#FFFFFF",
+    "destructive": "#8C2A2A",
+    "destructive_foreground": "#FFFFFF",
+    "muted": "#E8E4DB",
+    "muted_foreground": "#5C6B61",
+    "card": "#FFFFFF",
+    "card_foreground": "#1D2A24",
+    "border": "#DCD7CE",
+    "input": "#DCD7CE",
+    "ring": "#254030"
+  },
+  "typography": {
+    "heading_font": "Playfair Display",
+    "body_font": "Outfit",
+    "hierarchy": {
+      "h1": "text-5xl sm:text-6xl lg:text-7xl tracking-tighter leading-none font-semibold",
+      "h2": "text-3xl sm:text-4xl lg:text-5xl tracking-tight leading-tight font-medium",
+      "h3": "text-2xl sm:text-3xl tracking-tight leading-snug font-medium",
+      "h4": "text-xl font-semibold",
+      "body": "text-base sm:text-lg leading-relaxed text-muted-foreground",
+      "overline": "text-xs font-bold uppercase tracking-[0.2em] text-accent"
+    }
+  },
+  "layout": {
+    "spacing": "Generous spacing philosophy (p-8, p-12, p-24) to create a premium, unhurried reading experience.",
+    "grids": {
+      "marketing": "Mode A: The Tetris Grid (asymmetrical, wide gap-8 to gap-12, col-span mixing for bento boxes)",
+      "dashboard": "Mode B: The Control Room Grid (dense, gap-4 to gap-6, 1px solid borders)"
+    },
+    "surfaces": {
+      "header": "Crystal Glass: backdrop-blur-xl bg-[#F9F8F6]/80, border-b border-[#1D2A24]/5, z-50 sticky top-0",
+      "cards": "Neumorphism/Tactile: bg-white with shadow-[0_8px_30px_rgba(29,42,36,0.04)] and 1px border border-[#1D2A24]/5",
+      "dashboard_cards": "Grid Borders: Flat bg-white, 1px subtle border, no shadow."
+    }
+  },
+  "animations": {
+    "global": "Lenis smooth scrolling is MANDATORY. transition-all duration-300 ease-out for hovers.",
+    "interactions": "Hover: Slight lift (-translate-y-1) and shadow increase on cards. Image hover: scale-105 with duration-700 ease-out.",
+    "entrance": "Framer Motion: fade-up staggered entrances for bento grid children."
+  },
+  "components": {
+    "buttons": "Rounded-full for marketing CTA (approachable), rounded-md for dashboard/forms. Primary is Pine Green, Accent is Terracotta. Hover state must explicitly change background and text color.",
+    "navigation": "Logo left, Links center, Primary CTA ('Admissions Open') right. Links must have subtle underline animation on hover.",
+    "forms": "Shadcn Form, Input, Select, Textarea. Generous padding inside inputs (h-12). Focus state: ring-2 ring-primary/50.",
+    "marquee": "The Editorial Ribbon: Very slow, smooth drift. Background #EAE6DF, Text #1D2A24. Font Playfair Display italic. Used for breaking announcements.",
+    "tabs": "Custom Shadcn Tabs: Border-bottom style for marketing (academic streams), pill-style for dashboard."
+  },
+  "icons_and_media": {
+    "icon_library": "@phosphor-icons/react",
+    "image_treatment": "No generic dark overlays. Use bg-black/30 max or targeted gradient overlays for text readability. Images must have rounded-2xl or rounded-3xl corners in marketing sections."
+  },
+  "pages_to_build": [
+    {
+      "name": "Landing Page (/)",
+      "sections": [
+        "Hero (Aerial image, H1: 'Defining Education. Shaping Futures.', CTA to Apply)",
+        "Marquee (Admissions Open 2025-26 • 1000+ Students • 95% Result)",
+        "About/Philosophy ('Learn with Best Teachers', bento grid layout with images of students)",
+        "Stats (Counters for Students, Staff, Results)",
+        "Academic Streams (Tabs for High School, Arts, Commerce, Science, Vocational)",
+        "Gallery/Events (Masonry or Swiper of Clean India, Plantation, Camp)",
+        "Footer (Address, Map link, Contact, Socials)"
+      ]
+    },
+    {
+      "name": "Admissions (/admissions)",
+      "sections": [
+        "Header (Crystal glass)",
+        "Application Form (Shadcn complex form, multi-step if possible, or single detailed page)",
+        "Document Checklist (Shadcn Accordion)"
+      ]
+    },
+    {
+      "name": "Admin Dashboard (/admin)",
+      "sections": [
+        "Sidebar (Shadcn layout)",
+        "Dashboard Overview (Cards for Total Applications, Active Students, Recent Announcements)",
+        "Data Tables (Shadcn Data Table for Students/Applications)",
+        "Content Manager (Form to add Announcements/Events)"
+      ]
+    }
+  ],
+  "image_urls": {
+    "hero_background": {
+      "url": "https://images.unsplash.com/photo-1510758588288-aa8cf9445f5b?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1ODB8MHwxfHNlYXJjaHwxfHxiZWF1dGlmdWwlMjBwcmVzdGlnaW91cyUyMHVuaXZlcnNpdHklMjBjYW1wdXMlMjBhZXJpYWwlMjB2aWV3fGVufDB8fHx8MTc3NjMyMzQ0MHww&ixlib=rb-4.1.0&q=85",
+      "description": "Aerial view of majestic campus. Use in Hero section with parallax."
+    },
+    "students_studying": {
+      "url": "https://images.unsplash.com/photo-1758270705290-62b6294dd044?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Njd8MHwxfHNlYXJjaHwyfHxoYXBweSUyMGRpdmVyc2UlMjBoaWdoJTIwc2Nob29sJTIwc3R1ZGVudHMlMjBzdHVkeWluZyUyMGNhbXB1c3xlbnwwfHx8fDE3NzYzMjM0MjV8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Diverse group of students with laptop. Use in About or Academic sections."
+    },
+    "art_class": {
+      "url": "https://images.unsplash.com/photo-1758522274945-7f000385a3dd?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2NzR8MHwxfHNlYXJjaHwxfHxzdHVkZW50JTIwcGFpbnRpbmclMjBhcnQlMjBjbGFzcyUyMGNhbnZhc3xlbnwwfHx8fDE3NzYzMjM0NDB8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Students painting. Use for 'Defining Education with Art' bento card."
+    },
+    "sports_soccer": {
+      "url": "https://images.unsplash.com/photo-1721441905204-ea1b56b9d7d3?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1MDV8MHwxfHNlYXJjaHwxfHxoaWdoJTIwc2Nob29sJTIwc3R1ZGVudHMlMjBwbGF5aW5nJTIwc3BvcnRzJTIwc29jY2VyfGVufDB8fHx8MTc3NjMyMzQ0MHww&ixlib=rb-4.1.0&q=85",
+      "description": "Students playing soccer. Use for 'Recreation is Necessary' or sports facilities section."
+    },
+    "architecture": {
+      "url": "https://images.unsplash.com/photo-1770827730835-221bd728c012?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NTY2Njd8MHwxfHNlYXJjaHwxfHxzY2hvb2wlMjBjYW1wdXMlMjBhcmNoaXRlY3R1cmUlMjBidWlsZGluZ3xlbnwwfHx8fDE3NzYzMjM0MjV8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Modern brick building. Use for History/Foundation section."
+    },
+    "plantation_event": {
+      "url": "https://images.unsplash.com/photo-1774700096015-30bbbaf6fdbe?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NTYxOTF8MHwxfHNlYXJjaHwxfHxzdHVkZW50cyUyMHBsYW50aW5nJTIwdHJlZSUyMG5hdHVyZXxlbnwwfHx8fDE3NzYzMjM0NDB8MA&ixlib=rb-4.1.0&q=85",
+      "description": "Outdoor group gathering. Use as a proxy for Plantation/Camp Event."
+    }
+  },
+  "instructions_to_main_agent": [
+    "INSTALLATION: Install @phosphor-icons/react, framer-motion, @studio-freight/react-lenis, react-fast-marquee, lucide-react (fallback), and necessary shadcn components (tabs, form, button, card, input, table).",
+    "Do not build a single-page app blindly. Implement React Router for /admissions and /admin.",
+    "DO NOT use generic Vercel/Stripe styles for the marketing page. Follow the 'Organic & Earthy' archetype with generous padding (p-12, p-24) and large serif typography (Playfair Display) paired with clean sans (Outfit) for body.",
+    "Implement the bento grid logic for the About/Philosophy section using asymmetrical spans (e.g., col-span-8 for main text, col-span-4 for art image).",
+    "Implement the Admin Dashboard in a separate route (/admin) using the 'Control Room Grid' style - dense, data-heavy, pure functional design with strict borders and no soft shadows.",
+    "Ensure all interactive elements have data-testid attributes for testing.",
+    "Do NOT use pure #000000 or #FFFFFF for backgrounds/text unless specified. Stick exactly to the defined HEX codes in the colors block.",
+    "For the hero section overlay, DO NOT cover the entire image with a heavy black box. Use bg-black/30 or a targeted gradient so the majestic campus is visible."
+  ]
+}
