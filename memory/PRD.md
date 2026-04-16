@@ -1,59 +1,46 @@
 # S.R.T. Vidyamandir - School Website PRD
 
 ## Original Problem Statement
-Develop an upgraded version of https://srtvidyamandir.com/home that retains core design and functional intent but significantly enhances customization and backend capabilities. Modern UI with custom components, admin dashboard, authentication, and data management.
+Develop an upgraded version of https://srtvidyamandir.com/home with enhanced customization, backend capabilities, admin dashboard, and content management.
 
 ## Architecture
-- **Frontend**: React 19 + Tailwind CSS + Shadcn UI + Framer Motion
+- **Frontend**: React 19 + Tailwind CSS + Shadcn UI + Framer Motion + Phosphor Icons
 - **Backend**: FastAPI (Python) + MongoDB (Motor async driver)
 - **Auth**: JWT (httpOnly cookies) + bcrypt password hashing
+- **Storage**: Emergent Object Storage API for gallery images
+- **Email**: Mock email service (console + DB logging, ready for real service)
 - **Design**: "Organic & Earthy" theme - Playfair Display + Outfit fonts
 
-## User Personas
-1. **Public Visitors** - Parents, students browsing school info
-2. **Applicants** - Students/parents applying for admission
-3. **Admin** - School staff managing content, reviewing applications
+## What's Been Implemented
 
-## Core Requirements
-- [x] Landing page with hero, marquee, about, stats, academics, events, gallery, contact
-- [x] Admissions page with application form + document checklist
-- [x] Admin authentication (JWT-based)
-- [x] Admin dashboard with CRUD for announcements, events
-- [x] Admission applications viewer
-- [x] Contact messages viewer
-- [x] Responsive design across all devices
-- [x] Smooth scroll navigation + animations
+### Phase 1 (Apr 16, 2026)
+- Full landing page with 7 sections (hero, marquee, about, stats, academics, events, gallery, contact, footer)
+- Admissions page with form + document checklist accordion
+- Admin JWT login + protected dashboard
+- CRUD for announcements & events
+- Contact form
 
-## What's Been Implemented (Apr 16, 2026)
-- Full landing page with all 7 sections
-- Admissions form with document accordion
-- Admin login + protected dashboard
-- Announcements CRUD
-- Events CRUD
-- Admissions viewer
-- Contact messages viewer
-- Stats API endpoint
-- Admin seeding on startup
-- Cookie-based JWT auth
+### Phase 2 (Apr 16, 2026)
+- **Object Storage Gallery**: Image upload via Emergent Object Storage, blob-based image display, category filtering, soft-delete
+- **Admission Status Updates**: Approve/reject/waitlist dropdown with DropdownMenu, email notifications on status change
+- **Mock Email Notifications**: Both admin + applicant notified on admission submission, contact form, and status changes. Stored in DB for admin visibility
+- **Search/Filter**: All admin tables have search bars. Admissions has status + class filters. Events has category filter
+- **CSV Export**: Admissions and contact messages exportable as CSV with active filters applied
 
 ## Prioritized Backlog
-### P0 (Critical)
-- None remaining
-
 ### P1 (High)
-- Image/file upload for gallery management
-- Admission status update from dashboard
-- Email notifications for new applications
+- Real email service integration (replace mock with Resend/SendGrid)
+- Admission detail view modal
+- Announcement edit functionality
 
 ### P2 (Medium)
 - Multi-role auth (Teacher/Student portals)
-- Calendar integration for events
 - Google Maps embed for location
-- Search/filter in admin tables
-- Export admissions data to CSV
+- Pagination for large datasets
+- Dark mode toggle
 
 ### P3 (Low)
-- Dark mode toggle
 - Multi-language support (Hindi/Marathi)
 - Social media feed integration
 - Blog/News section
+- Online fee payment
