@@ -657,10 +657,6 @@ async def startup():
     elif not verify_password(admin_password, existing["password_hash"]):
         await db.users.update_one({"email": admin_email}, {"$set": {"password_hash": hash_password(admin_password)}})
         logger.info("Admin password updated")
-    memory_dir = ROOT_DIR / "memory"
-    memory_dir.mkdir(parents=True, exist_ok=True)
-    with open(memory_dir / "test_credentials.md", "w") as f:
-        f.write(f"# Test Credentials\n\n## Admin\n- Email: {admin_email}\n- Password: {admin_password}\n- Role: admin\n\n## Auth Endpoints\n- POST /api/auth/login\n- GET /api/auth/me\n- POST /api/auth/logout\n\n## All Endpoints\n- GET /api/announcements?search=\n- GET /api/events?search=&category=\n- GET /api/admissions?search=&status=&class_filter=\n- PUT /api/admissions/{{id}}/status (body: {{\"status\": \"approved\"}})\n- GET /api/admissions/export?search=&status=&class_filter=\n- GET /api/contact?search=\n- GET /api/contact/export?search=\n- POST /api/gallery/upload (multipart, query: title, category, description)\n- GET /api/gallery/image/{{id}}\n- DELETE /api/gallery/{{id}}\n- GET /api/email-logs\n")
 
 @app.on_event("shutdown")
 async def shutdown_db_client():
