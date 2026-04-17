@@ -38,6 +38,30 @@ Welcome to **SRT-Vidyamandir**! This is a full-stack website for a school (or ed
 - **Test Changes:** Reload the page, run `yarn test` or `pytest`, check `test_result.md`.
 - **Commit to Git:** `git add .` then `git commit -m "Added new feature"`.
 
+## Deployment
+### Backend on Render
+1. Push the repository to GitHub.
+2. In Render, create a new Web Service and connect your repo.
+3. Set the root directory to `backend`.
+4. Use this build command:
+   - `pip install -r requirements.txt`
+5. Use this start command:
+   - `uvicorn server:app --host 0.0.0.0 --port $PORT`
+6. Add the required environment variables in Render:
+   - `MONGO_URL`
+   - `DB_NAME`
+   - `JWT_SECRET`
+   - `ADMIN_EMAIL`
+   - `ADMIN_PASSWORD`
+   - `EMERGENT_LLM_KEY`
+   - `CORS_ORIGINS` (optional, e.g. `https://your-frontend-url`)
+
+### Frontend on Vercel (recommended)
+1. Deploy the `frontend` folder as a Vercel project.
+2. Set `REACT_APP_BACKEND_URL` to your Render backend URL.
+3. Build command: `yarn build`
+4. Output directory: `build`
+
 ## Contributing
 - Fork this repo on GitHub.
 - Make changes, test them, and submit a pull request.
