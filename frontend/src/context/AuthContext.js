@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useEffect, useCallback } from "react";
-import api, { formatApiErrorDetail } from "@/lib/api";
+import api, { formatApiErrorDetail, setAuthToken } from "@/lib/api";
 
 const AuthContext = createContext(null);
 
@@ -25,6 +25,9 @@ export function AuthProvider({ children }) {
   const login = async (email, password) => {
     try {
       const { data } = await api.post("/auth/login", { email, password });
+      if (data.token) {
+        setAuthToken(data.token);
+      }
       setUser(data);
       return { success: true };
     } catch (e) {
@@ -36,6 +39,7 @@ export function AuthProvider({ children }) {
     try {
       await api.post("/auth/logout");
     } catch { /* ignore */ }
+    setAuthToken(null);
     setUser(false);
   };
 
