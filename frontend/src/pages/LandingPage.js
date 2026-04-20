@@ -8,7 +8,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import Navbar from "@/components/Navbar";
-import api from "@/lib/api";
+import api, { BACKEND_URL } from "@/lib/api";
 import { toast } from "sonner";
 import {
   GraduationCap, Users, ChartLineUp, BookOpen, PaintBrush,
@@ -94,11 +94,15 @@ const ACADEMIC_STREAMS = {
 
 export default function LandingPage() {
   const [announcements, setAnnouncements] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [galleryItems, setGalleryItems] = useState([]);
   const [contactForm, setContactForm] = useState({ name: "", email: "", phone: "", subject: "", message: "" });
   const [contactLoading, setContactLoading] = useState(false);
 
   useEffect(() => {
     api.get("/announcements").then(r => setAnnouncements(r.data)).catch(() => {});
+    api.get("/events").then(r => setEvents(r.data)).catch(() => {});
+    api.get("/gallery").then(r => setGalleryItems(r.data)).catch(() => {});
   }, []);
 
   const handleContact = async (e) => {
@@ -357,37 +361,24 @@ export default function LandingPage() {
           </AnimatedSection>
 
           <div className="grid md:grid-cols-3 gap-6 lg:gap-8">
-            {[
-              {
-                title: "Swachh Bharat Abhiyan",
-                desc: "A campaign that aims to clean up the streets, roads and infrastructure of cities, towns, and rural areas.",
-                img: EVENT_IMG,
-                category: "Clean India"
-              },
-              {
-                title: "Plantation Drive",
-                desc: "We have a vision of making our society clean and green. Everyone knows the importance of trees in purifying air.",
-                img: EVENT_IMG,
-                category: "Plantation"
-              },
-              {
-                title: "Educational Camp",
-                desc: "Students develop a spirit of discipline and team work. They also have the opportunity of coming close to nature.",
-                img: SPORTS_IMG,
-                category: "Camp"
-              }
-            ].map((event, i) => (
-              <AnimatedSection key={event.title}>
+            {events.length === 0 ? (
+              <AnimatedSection>
+                <div className="bento-card rounded-2xl overflow-hidden card-lift h-full p-8 text-center text-[#5C6B61]">
+                  No events found. Please add events in the admin dashboard.
+                </div>
+              </AnimatedSection>
+            ) : events.map((event, i) => (
+              <AnimatedSection key={event.id || `${event.title}-${i}`}>
                 <div className="bento-card rounded-2xl overflow-hidden card-lift h-full" data-testid={`event-card-${i}`}>
                   <div className="img-zoom h-52">
-                    <img src={event.img} alt={event.title} className="w-full h-full object-cover" />
+                    <img src={event.image_url || EVENT_IMG} alt={event.title} className="w-full h-full object-cover" />
                   </div>
                   <div className="p-6">
-                    <span className="text-xs font-bold uppercase tracking-wider text-[#C8553D]">{event.category}</span>
+                    <span className="text-xs font-bold uppercase tracking-wider text-[#C8553D]">{event.category || "General"}</span>
                     <h3 className="text-xl font-semibold text-[#1D2A24] mt-2 mb-3" style={{ fontFamily: "'Playfair Display', serif" }}>
                       {event.title}
                     </h3>
-                    <p className="text-sm text-[#5C6B61] leading-relaxed">{event.desc}</p>
+                    <p className="text-sm text-[#5C6B61] leading-relaxed">{event.description || event.desc || "No description available."}</p>
                   </div>
                 </div>
               </AnimatedSection>
@@ -408,14 +399,22 @@ export default function LandingPage() {
           </h2>
         </AnimatedSection>
         <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-          {[HERO_IMG, STUDENTS_IMG, ART_IMG, SPORTS_IMG, CAMPUS_IMG, EVENT_IMG, STUDENTS_IMG, CAMPUS_IMG].map((img, i) => (
+          {galleryItems.length === 0 ? (
+            <div className="col-span-2 md:col-span-3 lg:col-span-4 rounded-2xl bg-[#EAE6DF] p-10 text-center text-[#5C6B61]">
+              No gallery images found. Please upload gallery images in the admin dashboard.
+            </div>
+          ) : galleryItems.map((item, i) => (
             <motion.div
-              key={i}
+              key={item.id || i}
               className="img-zoom rounded-2xl overflow-hidden aspect-square"
               whileHover={{ scale: 1.02 }}
               data-testid={`gallery-img-${i}`}
             >
-              <img src={img} alt={`Gallery ${i + 1}`} className="w-full h-full object-cover" />
+              <img
+                src={`${BACKEND_URL}/api/gallery/image/${item.id}`}
+                alt={item.title || `Gallery ${i + 1}`}
+                className="w-full h-full object-cover"
+              />
             </motion.div>
           ))}
         </div>
