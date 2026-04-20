@@ -289,7 +289,10 @@ function AdmissionsViewer() {
       if (classFilter !== "all") params.class_filter = classFilter;
       const { data } = await api.get("/admissions", { params });
       setItems(data);
-    } catch {}
+    } catch (err) {
+      console.error("Failed to load admissions:", err);
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Failed to load admissions");
+    }
   }, [search, statusFilter, classFilter]);
 
   useEffect(() => { load(); }, [load]);
