@@ -18,7 +18,8 @@ import { toast } from "sonner";
 import {
   House, Megaphone, CalendarBlank, Student, EnvelopeSimple,
   Images, SignOut, Plus, Trash, MagnifyingGlass, Export,
-  CaretDown, CheckCircle, XCircle, Clock, Queue, UploadSimple
+  CaretDown, CheckCircle, XCircle, Clock, Queue, UploadSimple,
+  Users
 } from "@phosphor-icons/react";
 
 const BACKEND_URL = (process.env.REACT_APP_BACKEND_URL || "http://localhost:8000").replace(/\/+$/, "");
