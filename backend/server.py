@@ -166,6 +166,18 @@ class AdmissionCreate(BaseModel):
 class AdmissionStatusUpdate(BaseModel):
     status: str
 
+
+def parse_student_birth_date(value: str):
+    value = value.strip()
+    if not value:
+        raise ValueError("Empty date")
+    for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%m/%d/%Y", "%d/%m/%Y"):
+        try:
+            return datetime.strptime(value, fmt)
+        except ValueError:
+            continue
+    raise ValueError("Invalid date format")
+
 class ContactCreate(BaseModel):
     name: str
     email: str
@@ -443,6 +455,96 @@ async def export_admissions(
         headers={"Content-Disposition": f"attachment; filename=admissions_export_{datetime.now().strftime('%Y%m%d')}.csv"}
     )
 
+
+@api_router.post("/students/upload-csv")
+async def upload_students_csv(
+    file: UploadFile = File(...),
+    user: dict = Depends(get_current_user)
+):
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+
+    allowed_types = ["text/csv", "application/csv", "application/vnd.ms-excel", "text/plain"]
+    if file.content_type not in allowed_types:
+        raise HTTPException(status_code=400, detail="File type not allowed. Please upload a CSV file.")
+
+    raw = await file.read()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        try:
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            raise HTTPException(status_code=400, detail="Unable to decode CSV file. Use UTF-8 encoding.")
+
+    reader = csv.DictReader(io.StringIO(text))
+    if not reader.fieldnames:
+        raise HTTPException(status_code=400, detail="CSV file is missing headers.")
+
+    docs = []
+    errors = []
+    for idx, row in enumerate(reader, start=2):
+        name = (row.get("name") or row.get("student_name") or "").strip()
+        dob_value = (row.get("date_of_birth") or row.get("dob") or "").strip()
+        class_name = (row.get("class") or row.get("class_name") or row.get("class_applying") or "").strip()
+        section = (row.get("section") or "").strip()
+        gender = (row.get("gender") or "").strip()
+
+        if not name or not dob_value:
+            errors.append(f"Row {idx}: missing required name or date_of_birth")
+            continue
+
+        try:
+            dob = parse_student_birth_date(dob_value)
+        except ValueError:
+            errors.append(f"Row {idx}: invalid date_of_birth '{dob_value}'")
+            continue
+
+        docs.append({
+            "id": str(uuid.uuid4()),
+            "name": name,
+            "date_of_birth": dob.strftime("%Y-%m-%d"),
+            "birth_month": dob.month,
+            "birth_day": dob.day,
+            "class_name": class_name,
+            "section": section,
+            "gender": gender,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_by": user["email"]
+        })
+
+    if docs:
+        await db.students.insert_many(docs)
+
+    return {"inserted_count": len(docs), "errors": errors}
+
+
+@api_router.get("/students")
+async def get_students(search: Optional[str] = None, user: dict = Depends(get_current_user)):
+    if user.get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Admin access required")
+    query = {}
+    if search:
+        query = {
+            "$or": [
+                {"name": {"$regex": search, "$options": "i"}},
+                {"class_name": {"$regex": search, "$options": "i"}},
+                {"section": {"$regex": search, "$options": "i"}}
+            ]
+        }
+    students = await db.students.find(query, {"_id": 0}).sort("created_at", -1).to_list(500)
+    return students
+
+
+@api_router.get("/birthdays/today")
+async def get_todays_birthdays():
+    now = datetime.now(timezone.utc)
+    birthdays = await db.students.find(
+        {"birth_month": now.month, "birth_day": now.day},
+        {"_id": 0}
+    ).sort("name", 1).to_list(100)
+    return {"birthdays": birthdays}
+
 # --- CONTACT ---
 @api_router.post("/contact")
 async def submit_contact(data: ContactCreate):
@@ -599,7 +701,8 @@ async def get_email_logs(user: dict = Depends(get_current_user)):
 # --- STATS ---
 @api_router.get("/stats")
 async def get_stats():
-    students = await db.admissions.count_documents({})
+    students = await db.students.count_documents({})
+    admissions = await db.admissions.count_documents({})
     announcements = await db.announcements.count_documents({})
     events = await db.events.count_documents({})
     contacts = await db.contact_messages.count_documents({})
@@ -614,7 +717,7 @@ async def get_stats():
         "total_events": events,
         "total_contacts": contacts,
         "total_gallery": gallery,
-        "total_admissions": students,
+        "total_admissions": admissions,
         "pending_admissions": pending,
         "approved_admissions": approved
     }
@@ -636,6 +739,8 @@ logger = logging.getLogger(__name__)
 @app.on_event("startup")
 async def startup():
     await db.users.create_index("email", unique=True)
+    await db.students.create_index([("birth_month", 1), ("birth_day", 1)])
+    await db.students.create_index("id", unique=True)
     # Init storage
     try:
         init_storage()

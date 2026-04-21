@@ -275,6 +275,119 @@ function EventsManager() {
   );
 }
 
+function StudentsManager() {
+  const [students, setStudents] = useState([]);
+  const [selectedFile, setSelectedFile] = useState(null);
+  const [uploading, setUploading] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const load = useCallback(async () => {
+    try {
+      const params = {};
+      if (search) params.search = search;
+      const { data } = await api.get("/students", { params });
+      setStudents(data);
+    } catch (err) {
+      console.error("Failed to load students:", err);
+    }
+  }, [search]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const handleUpload = async (e) => {
+    e.preventDefault();
+    if (!selectedFile) {
+      toast.error("Please select a CSV file.");
+      return;
+    }
+    setUploading(true);
+    try {
+      const formData = new FormData();
+      formData.append("file", selectedFile);
+      const { data } = await api.post("/students/upload-csv", formData, {
+        headers: { "Content-Type": "multipart/form-data" }
+      });
+      toast.success(`${data.inserted_count} students imported`);
+      setSelectedFile(null);
+      load();
+    } catch (err) {
+      toast.error(formatApiErrorDetail(err.response?.data?.detail) || "Upload failed");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  return (
+    <div data-testid="students-manager">
+      <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
+        <div>
+          <h3 className="text-lg font-semibold text-[#1D2A24]" style={{ fontFamily: "'Playfair Display', serif" }}>
+            Students
+          </h3>
+          <p className="text-sm text-[#5C6B61] max-w-2xl">
+            Upload a CSV file to populate the student roster and power the birthday section on the landing page.
+          </p>
+        </div>
+        <Button onClick={load} size="sm" variant="outline" className="border-[#254030] text-[#254030]" data-testid="refresh-students-btn">
+          Refresh List
+        </Button>
+      </div>
+
+      <Card className="mb-4 border-[#DCD7CE]">
+        <CardContent className="p-4 space-y-4">
+          <form onSubmit={handleUpload} className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] items-end">
+            <div>
+              <label className="block text-sm font-medium text-[#1D2A24] mb-2">Student CSV File</label>
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                className="block w-full text-sm text-[#5C6B61]"
+                data-testid="students-csv-input"
+              />
+              <p className="text-xs text-[#5C6B61] mt-2">
+                Required: name, date_of_birth (YYYY-MM-DD). Optional: class, section, gender.
+              </p>
+            </div>
+            <Button type="submit" size="sm" className="bg-[#254030] hover:bg-[#1D2A24] text-white" disabled={uploading} data-testid="upload-students-btn">
+              <UploadSimple size={16} className="mr-2" /> {uploading ? "Uploading..." : "Upload CSV"}
+            </Button>
+          </form>
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="text-sm text-[#5C6B61]">Loaded students: {students.length}</span>
+            <SearchBar value={search} onChange={setSearch} placeholder="Search students..." />
+          </div>
+        </CardContent>
+      </Card>
+
+      <div className="border rounded-lg border-[#DCD7CE] overflow-hidden">
+        <Table>
+          <TableHeader>
+            <TableRow className="bg-[#EAE6DF]">
+              <TableHead className="text-[#1D2A24] font-semibold">Name</TableHead>
+              <TableHead className="text-[#1D2A24] font-semibold">DOB</TableHead>
+              <TableHead className="text-[#1D2A24] font-semibold">Class</TableHead>
+              <TableHead className="text-[#1D2A24] font-semibold">Section</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {students.length === 0 ? (
+              <TableRow><TableCell colSpan={4} className="text-center text-[#5C6B61] py-8">No students found</TableCell></TableRow>
+            ) : students.map((student) => (
+              <TableRow key={student.id || `${student.name}-${student.date_of_birth}`}>
+                <TableCell className="font-medium text-[#1D2A24]">{student.name}</TableCell>
+                <TableCell className="text-sm text-[#5C6B61]">{student.date_of_birth}</TableCell>
+                <TableCell className="text-sm text-[#5C6B61]">{student.class_name || student.class || student.class_applying || "—"}</TableCell>
+                <TableCell className="text-sm text-[#5C6B61]">{student.section || "—"}</TableCell>
+              </TableRow>
+            ))}
+          </TableBody>
+        </Table>
+      </div>
+    </div>
+  );
+}
+
 function AdmissionsViewer() {
   const [items, setItems] = useState([]);
   const [search, setSearch] = useState("");
@@ -680,6 +793,9 @@ export default function AdminDashboard() {
               <TabsTrigger value="admissions" className="rounded-full data-[state=active]:bg-[#254030] data-[state=active]:text-white px-4 py-2 text-sm" data-testid="tab-admissions">
                 <Student size={16} className="mr-1.5" /> Admissions
               </TabsTrigger>
+              <TabsTrigger value="students" className="rounded-full data-[state=active]:bg-[#254030] data-[state=active]:text-white px-4 py-2 text-sm" data-testid="tab-students">
+                <Users size={16} className="mr-1.5" /> Students
+              </TabsTrigger>
               <TabsTrigger value="announcements" className="rounded-full data-[state=active]:bg-[#254030] data-[state=active]:text-white px-4 py-2 text-sm" data-testid="tab-announcements">
                 <Megaphone size={16} className="mr-1.5" /> Announcements
               </TabsTrigger>
@@ -696,6 +812,7 @@ export default function AdminDashboard() {
 
             <div className="mt-6">
               <TabsContent value="admissions"><AdmissionsViewer /></TabsContent>
+              <TabsContent value="students"><StudentsManager /></TabsContent>
               <TabsContent value="announcements"><AnnouncementsManager /></TabsContent>
               <TabsContent value="events"><EventsManager /></TabsContent>
               <TabsContent value="gallery"><GalleryManager /></TabsContent>

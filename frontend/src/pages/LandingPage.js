@@ -96,6 +96,7 @@ export default function LandingPage() {
   const [announcements, setAnnouncements] = useState([]);
   const [events, setEvents] = useState([]);
   const [galleryItems, setGalleryItems] = useState([]);
+  const [birthdays, setBirthdays] = useState([]);
   const [contactForm, setContactForm] = useState({ name: "", email: "", phone: "", subject: "", message: "" });
   const [contactLoading, setContactLoading] = useState(false);
 
@@ -103,6 +104,7 @@ export default function LandingPage() {
     api.get("/announcements").then(r => setAnnouncements(r.data)).catch(() => {});
     api.get("/events").then(r => setEvents(r.data)).catch(() => {});
     api.get("/gallery").then(r => setGalleryItems(r.data)).catch(() => {});
+    api.get("/birthdays/today").then(r => setBirthdays(r.data.birthdays || [])).catch(() => {});
   }, []);
 
   const handleContact = async (e) => {
@@ -197,6 +199,36 @@ export default function LandingPage() {
           ))}
         </Marquee>
       </div>
+
+      <section id="birthdays" className="py-16 sm:py-20 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto" data-testid="birthdays-section">
+        <AnimatedSection>
+          <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#C8553D] mb-3">Student Celebrations</p>
+          <h2 className="text-3xl sm:text-4xl font-semibold text-[#1D2A24] mb-4" style={{ fontFamily: "'Playfair Display', serif" }}>
+            Today&apos;s Birthdays
+          </h2>
+          <p className="text-base text-[#5C6B61] max-w-2xl mb-8">
+            Celebrate the students who are turning another year older today. This list stays up to date from the student roster managed by the admin team.
+          </p>
+          {birthdays.length === 0 ? (
+            <div className="rounded-3xl border border-dashed border-[#DCD7CE] bg-white p-10 text-center">
+              <p className="text-lg font-semibold text-[#1D2A24]">No birthdays today</p>
+              <p className="text-sm text-[#5C6B61] mt-2">Check back tomorrow for new birthday celebrations.</p>
+            </div>
+          ) : (
+            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {birthdays.map((student) => (
+                <div key={student.id || `${student.name}-${student.date_of_birth}`} className="rounded-[2rem] border border-[#DCD7CE] bg-white p-6 shadow-sm">
+                  <p className="text-xl font-semibold text-[#1D2A24]">{student.name}</p>
+                  <p className="text-sm text-[#5C6B61] mt-2">
+                    {student.class_name || student.class || student.class_applying || student.section || "Student"}
+                  </p>
+                  <p className="mt-4 text-sm text-[#5C6B61]">Birthday: {student.date_of_birth}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </AnimatedSection>
+      </section>
 
       {/* About / Philosophy Bento Grid */}
       <section id="about" className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto" data-testid="about-section">
